@@ -53,7 +53,7 @@ function rukn_kw_head_min()
   echo '<link rel="alternate" hreflang="x-default" href="' . esc_url($pairs[0]) . '">' . "\n";
  }
  echo '<style id="rukn-kw-hide-tel">a[href^="tel:"]{display:none!important}</style>' . "\n";
- echo '<style id="rukn-kw-home-fix">.acard:has(a[href*="/city/salmiya/"]),.acard:has(a[href*="/city/fintas/"]){display:none!important}</style>' . "\n";
+ echo '<style id="rukn-kw-home-fix">.acard:has(a[href*="/city/salmiya/"]),.acard:has(a[href*="/city/fintas/"]){display:none!important}.kayan-customer-ratings,.--YC-single-rating-box--,.--rating--widgets-title,.ratingServise--stars-value{display:none!important}</style>' . "\n";
 }
 
 function rukn_kw_hreflang_pair($path)
@@ -289,6 +289,10 @@ function rukn_kw_buffer_glue_cb($html)
  );
  $html = str_replace("t.textContent='Rukn Eltatawer الكويت'", "t.textContent='Rukn El Tatawer Kuwait'", $html);
  $html = str_replace('<a href="https://wa.me/971586634710"></a>', '<a href="https://wa.me/971586634710">WhatsApp</a>', $html);
+ $html = str_replace('<option value="السالمية">السالمية</option>', '', $html);
+ $html = str_replace('<option value="الفنطاس">الفنطاس</option>', '', $html);
+ $html = str_replace('أحجز خدمتك عن طريق واتساب لتحصل على خصم 30%', 'راسل واتساب لمعاينة وعرض سعر مكتوب بالدينار الكويتي', $html);
+ $html = str_replace('احصل على معاينة مجانية', 'اطلب معاينة', $html);
  $html = preg_replace(
   '~<div class="acard rv" data-acard-toggle><div class="ah"><img [^>]*alt="(?:السالمية|الفنطاس)"[^>]*>.*?<div class="svcs">.*?</div></div>~s',
   '',
@@ -298,10 +302,13 @@ function rukn_kw_buffer_glue_cb($html)
  if (preg_match('#/kw/en(/|$)#', $path)) {
   $html = str_replace('جدول المحتويات', 'Contents', $html);
   $html = str_replace('احجز خدمتك الآن ⭐', 'Book your visit', $html);
-  $html = str_replace('أحجز خدمتك عن طريق واتساب لتحصل على خصم 30%', 'Message WhatsApp for an inspection and a written quote in KWD', $html);
+  $html = str_replace('راسل واتساب لمعاينة وعرض سعر مكتوب بالدينار الكويتي', 'Message WhatsApp for an inspection and a written quote in KWD', $html);
   $html = str_replace('>الواتساب<', '>WhatsApp<', $html);
   $html = str_replace('Rukn Eltatawer الكويت', 'Rukn El Tatawer Kuwait', $html);
   $html = str_replace('الكويت 🇰🇼', 'Kuwait', $html);
+ }
+ if (function_exists('is_singular') && is_singular('post')) {
+  $html = rukn_kw_inject_tax_bar($html);
  }
  $canon = rukn_kw_canonical('');
  $html = preg_replace(
@@ -351,11 +358,95 @@ function rukn_kw_apply_meta_queue()
  update_option('rukn_kw_meta_apply', '0', false);
 }
 
+function rukn_kw_city_suffixes()
+{
+ return array(
+  'mubarak-al-kabeer' => 'مبارك الكبير',
+  'al-ahmadi' => 'الأحمدي',
+  'al-jahra' => 'الجهراء',
+  'farwaniya' => 'الفروانية',
+  'hawalli' => 'حولي',
+  'kuwait' => 'العاصمة',
+ );
+}
+
+function rukn_kw_tax_bar_html($id)
+{
+ $chips = '';
+ $cities = function_exists('get_the_terms') ? get_the_terms($id, 'cities') : false;
+ if (is_array($cities)) {
+  foreach ($cities as $t) {
+   $url = get_term_link($t);
+   if (is_wp_error($url)) {
+    continue;
+   }
+   $chips .= '<a class="rukn-chip rukn-chip-city" href="' . esc_url($url) . '">' . esc_html($t->name) . '</a>';
+  }
+ }
+ $cats = function_exists('get_the_terms') ? get_the_terms($id, 'category') : false;
+ if (is_array($cats)) {
+  foreach ($cats as $t) {
+   $url = get_term_link($t);
+   if (is_wp_error($url)) {
+    continue;
+   }
+   $chips .= '<a class="rukn-chip" href="' . esc_url($url) . '">' . esc_html($t->name) . '</a>';
+  }
+ }
+ $sib = '';
+ $post = get_post($id);
+ $slug = $post ? (string) $post->post_name : '';
+ $map = rukn_kw_city_suffixes();
+ $svc = '';
+ $here = '';
+ foreach ($map as $suf => $_name) {
+  if ($slug === $suf || substr($slug, -strlen($suf) - 1) === '-' . $suf) {
+   $svc = substr($slug, 0, max(0, strlen($slug) - strlen($suf) - 1));
+   $here = $suf;
+   break;
+  }
+ }
+ if ($svc !== '') {
+  foreach ($map as $suf => $name) {
+   if ($suf === $here) {
+    continue;
+   }
+   $sib .= '<a class="rukn-chip rukn-chip-sib" href="' . esc_url(home_url('/' . $svc . '-' . $suf . '/')) . '">' . esc_html($name) . '</a>';
+  }
+ }
+ if ($chips === '' && $sib === '') {
+  return '';
+ }
+ $html = '<nav class="rukn-tax" aria-label="التصنيف والمدينة">';
+ if ($chips !== '') {
+  $html .= '<div class="rukn-tax-row"><span>التصنيف</span>' . $chips . '</div>';
+ }
+ if ($sib !== '') {
+  $html .= '<div class="rukn-tax-row"><span>نفس الخدمة في</span>' . $sib . '</div>';
+ }
+ $html .= '</nav>';
+ return $html;
+}
+
+function rukn_kw_inject_tax_bar($html)
+{
+ $id = function_exists('get_queried_object_id') ? (int) get_queried_object_id() : 0;
+ if ($id < 1 || strpos($html, 'class="rukn-tax"') !== false) {
+  return $html;
+ }
+ $bar = rukn_kw_tax_bar_html($id);
+ if ($bar === '') {
+  return $html;
+ }
+ $out = preg_replace('~(<div class="rukn-wrap">)~', '$1' . $bar, $html, 1);
+ return is_string($out) ? $out : $html;
+}
+
 add_action('wp_head', 'rukn_kw_article_css', 40);
 function rukn_kw_article_css()
 {
  if (!function_exists('is_singular') || !is_singular('post')) {
   return;
  }
- echo '<style id="rukn-kw-article">.rukn-wrap{color:#0A1A33;line-height:1.85;font-size:17px}.rukn-hero{background:linear-gradient(135deg,#0A1F4E 0%,#1269eb 70%,#1FB5A3 140%);color:#fff;border-radius:18px;padding:22px 18px;margin:16px 0 22px}.rukn-hero .hero-label{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:4px 12px;font-size:13px;margin:0 0 10px}.rukn-hero p{color:#f4f7ff;margin:0 0 10px}.rukn-hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.rukn-btn{display:inline-flex;align-items:center;gap:8px;background:#fff;color:#0A1F4E;text-decoration:none;border-radius:12px;padding:11px 16px;font-weight:700;min-height:44px}.rukn-btn-wa{background:#1FB5A3;color:#fff}.rukn-grid{display:grid;grid-template-columns:1fr;gap:12px;margin:14px 0}@media(min-width:720px){.rukn-grid.cols-3{grid-template-columns:1fr 1fr 1fr}.rukn-grid.cols-2{grid-template-columns:1fr 1fr}}.rukn-card,.rukn-step{background:#fff;border:1px solid #d7e3f7;border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(10,31,78,.06)}.rukn-card>i,.rukn-step .num{color:#1269eb}.rukn-card h3,.rukn-step h3{margin:8px 0 6px;color:#0A1F4E;font-size:18px}.rukn-step{display:flex;gap:12px;align-items:flex-start}.rukn-step .num{min-width:42px;height:42px;border-radius:12px;background:#e8f1ff;display:flex;align-items:center;justify-content:center;font-weight:800}.responsive-table{overflow-x:auto;margin:12px 0 20px;border:1px solid #d7e3f7;border-radius:14px}.responsive-table table{width:100%;border-collapse:collapse;min-width:280px}.responsive-table th{background:#0A1F4E;color:#fff;text-align:right;padding:10px}.responsive-table td{padding:10px;border-top:1px solid #e6eef8}.rukn-cta{background:#0A1F4E;color:#fff;border-radius:18px;padding:20px;margin:22px 0}.rukn-cta h2{color:#fff;margin:8px 0;font-size:22px}.author-box{background:#f4f8ff;border:1px solid #d7e3f7;border-radius:12px;padding:10px 14px;margin:0 0 16px;font-size:14px}</style>';
+ echo '<style id="rukn-kw-article">.rukn-wrap{color:#0A1A33;line-height:1.85;font-size:17px}.rukn-hero{background:linear-gradient(135deg,#0A1F4E 0%,#1269eb 70%,#1FB5A3 140%);color:#fff;border-radius:18px;padding:22px 18px;margin:16px 0 22px}.rukn-hero .hero-label{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:4px 12px;font-size:13px;margin:0 0 10px}.rukn-hero p{color:#f4f7ff;margin:0 0 10px}.rukn-hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.rukn-btn{display:inline-flex;align-items:center;gap:8px;background:#fff;color:#0A1F4E;text-decoration:none;border-radius:12px;padding:11px 16px;font-weight:700;min-height:44px}.rukn-btn-wa{background:#1FB5A3;color:#fff}.rukn-grid{display:grid;grid-template-columns:1fr;gap:12px;margin:14px 0}@media(min-width:720px){.rukn-grid.cols-3{grid-template-columns:1fr 1fr 1fr}.rukn-grid.cols-2{grid-template-columns:1fr 1fr}}.rukn-card,.rukn-step{background:#fff;border:1px solid #d7e3f7;border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(10,31,78,.06)}.rukn-card>i,.rukn-step .num{color:#1269eb}.rukn-card h3,.rukn-step h3{margin:8px 0 6px;color:#0A1F4E;font-size:18px}.rukn-step{display:flex;gap:12px;align-items:flex-start}.rukn-step .num{min-width:42px;height:42px;border-radius:12px;background:#e8f1ff;display:flex;align-items:center;justify-content:center;font-weight:800}.responsive-table{overflow-x:auto;margin:12px 0 20px;border:1px solid #d7e3f7;border-radius:14px}.responsive-table table{width:100%;border-collapse:collapse;min-width:280px}.responsive-table th{background:#0A1F4E;color:#fff;text-align:right;padding:10px}.responsive-table td{padding:10px;border-top:1px solid #e6eef8}.rukn-cta{background:#0A1F4E;color:#fff;border-radius:18px;padding:20px;margin:22px 0}.rukn-cta h2{color:#fff;margin:8px 0;font-size:22px}.author-box{background:#f4f8ff;border:1px solid #d7e3f7;border-radius:12px;padding:10px 14px;margin:0 0 16px;font-size:14px}.rukn-tax{margin:0 0 16px;padding:12px 14px;background:#f4f8ff;border:1px solid #d7e3f7;border-radius:14px}.rukn-tax-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}.rukn-tax-row:last-child{margin:0}.rukn-tax-row>span{color:#0A1F4E;font-weight:700;font-size:13px}.rukn-chip{display:inline-flex;align-items:center;background:#fff;border:1px solid #d7e3f7;color:#0A1F4E;text-decoration:none;border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px}.rukn-chip-city{background:#0A1F4E;color:#fff;border-color:#0A1F4E}.rukn-chip-sib{border-color:#1FB5A3}</style>';
 }
